@@ -31,6 +31,17 @@ OPENAI_PATTERNS = (
 )
 OPENAI_PRIORITY = 10
 
+# DeepSeek provider patterns (API-compatible with OpenAI)
+# These have higher priority than Ollama patterns because:
+# - deepseek-chat, deepseek-reasoner are official DeepSeek API models
+# - Ollama also has deepseek-* models but they're local variants
+DEEPSEEK_PATTERNS = (
+    r'^deepseek-chat',
+    r'^deepseek-reasoner',
+    r'^deepseek-coder',
+)
+DEEPSEEK_PRIORITY = 20
+
 # Ollama provider patterns
 OLLAMA_PATTERNS = (
     # Standard Ollama naming patterns
@@ -40,7 +51,6 @@ OLLAMA_PATTERNS = (
     r'^mixtral',  # mixtral:8x7b, mixtral:8x22b, etc.
     r'^phi',  # phi3:3.8b, phi3:14b, etc.
     r'^qwen',  # qwen2.5:0.5b to 72b
-    r'^deepseek',  # deepseek-coder-v2, etc.
     r'^command-r',  # command-r:35b, command-r-plus:104b
     r'^starcoder',  # starcoder2:3b, starcoder2:7b, etc.
     r'^codellama',  # codellama:7b, codellama:13b, etc.
