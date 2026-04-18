@@ -48,4 +48,9 @@ BUILTIN_PROVIDERS: list[ProviderConfig] = [
         'target': 'langextract.providers.openai:OpenAILanguageModel',
         'priority': patterns.OPENAI_PRIORITY,
     },
+    {
+        'patterns': patterns.DEEPSEEK_PATTERNS,
+        'target': 'langextract.providers.deepseek:DeepSeekLanguageModel',
+        'priority': patterns.DEEPSEEK_PRIORITY,
+    },
 ]
