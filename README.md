@@ -162,6 +162,32 @@ Save costs on large-scale tasks by enabling Vertex AI Batch API: `language_model
 
 See an example of the Vertex AI Batch API usage in [this example](docs/examples/batch_api_example.md).
 
+### OpenAI Batch Processing
+
+Save costs on large-scale tasks with OpenAI models by enabling Batch API: `language_model_params={"batch": {"enabled": True}}`. The OpenAI provider supports automatic routing to Batch API when the prompt count exceeds a configurable threshold.
+
+Quickstart example:
+```python
+import langextract as lx
+
+result = lx.extract(
+    text_or_documents=input_text,
+    prompt_description=prompt,
+    examples=examples,
+    model_id="gpt-4o-mini",
+    language_model_params={
+        "batch": {
+            "enabled": True,
+            "threshold": 50,
+            "poll_interval": 60,
+            "timeout": 86400,
+        }
+    }
+)
+```
+
+See detailed examples and configuration options in [OpenAI Batch API Example](docs/examples/openai_batch_api_example.md).
+
 ## Installation
 
 ### From PyPI

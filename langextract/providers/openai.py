@@ -21,11 +21,14 @@ import concurrent.futures
 import dataclasses
 from typing import Any, Iterator, Sequence
 
+from absl import logging
+
 from langextract.core import base_model
 from langextract.core import data
 from langextract.core import exceptions
 from langextract.core import schema
 from langextract.core import types as core_types
+from langextract.providers import openai_batch
 from langextract.providers import patterns
 from langextract.providers import router
 
@@ -80,8 +83,8 @@ class OpenAILanguageModel(base_model.BaseLanguageModel):
       max_workers: Maximum number of parallel API calls.
       **kwargs: Ignored extra parameters so callers can pass a superset of
         arguments shared across back-ends without raising ``TypeError``.
+        Special kwarg 'batch' is used for batch API configuration.
     """
-    # Lazy import: OpenAI package required
     try:
       # pylint: disable=import-outside-toplevel
       import openai
@@ -90,6 +93,9 @@ class OpenAILanguageModel(base_model.BaseLanguageModel):
           'OpenAI provider requires openai package. '
           'Install with: pip install langextract[openai]'
       ) from e
+
+    batch_cfg_dict = kwargs.pop('batch', None)
+    self._batch_cfg = openai_batch.BatchConfig.from_dict(batch_cfg_dict)
 
     self.model_id = model_id
     self.api_key = api_key
@@ -102,7 +108,6 @@ class OpenAILanguageModel(base_model.BaseLanguageModel):
     if not self.api_key:
       raise exceptions.InferenceConfigError('API key not provided.')
 
-    # Initialize the OpenAI client
     self._client = openai.OpenAI(
         api_key=self.api_key,
         base_url=self.base_url,
@@ -214,7 +219,53 @@ class OpenAILanguageModel(base_model.BaseLanguageModel):
       if key in merged_kwargs:
         config[key] = merged_kwargs[key]
 
-    # Use parallel processing for batches larger than 1
+    if self._batch_cfg and self._batch_cfg.enabled:
+      if len(batch_prompts) >= self._batch_cfg.threshold:
+        try:
+          schema_dict = None
+          if self.format_type == data.FormatType.JSON:
+            schema_dict = {"type": "object"}
+
+          batch_config = dict(config)
+          system_instruction = None
+          if self.format_type == data.FormatType.JSON:
+            system_instruction = (
+                'You are a helpful assistant that responds in JSON format.'
+            )
+          elif self.format_type == data.FormatType.YAML:
+            system_instruction = (
+                'You are a helpful assistant that responds in YAML format.'
+            )
+
+          outputs = openai_batch.infer_batch(
+              client=self._client,
+              model_id=self.model_id,
+              prompts=batch_prompts,
+              schema_dict=schema_dict,
+              gen_config=batch_config,
+              cfg=self._batch_cfg,
+              system_instruction=system_instruction,
+          )
+        except exceptions.InferenceRuntimeError:
+          raise
+        except Exception as e:
+          raise exceptions.InferenceRuntimeError(
+              f'OpenAI Batch API error: {e}', original=e
+          ) from e
+
+        for text in outputs:
+          yield [core_types.ScoredOutput(score=1.0, output=text)]
+        return
+      else:
+        logging.info(
+            'OpenAI batch mode enabled but prompt count (%d) is below the'
+            ' threshold (%d); using real-time API. Submit at least %d prompts'
+            ' to trigger batch mode.',
+            len(batch_prompts),
+            self._batch_cfg.threshold,
+            self._batch_cfg.threshold,
+        )
+
     if len(batch_prompts) > 1 and self.max_workers > 1:
       with concurrent.futures.ThreadPoolExecutor(
           max_workers=min(self.max_workers, len(batch_prompts))
@@ -245,7 +296,6 @@ class OpenAILanguageModel(base_model.BaseLanguageModel):
             )
           yield [result]
     else:
-      # Sequential processing for single prompt or worker
       for prompt in batch_prompts:
         result = self._process_single_prompt(prompt, config.copy())
         yield [result]  # pylint: disable=duplicate-code
